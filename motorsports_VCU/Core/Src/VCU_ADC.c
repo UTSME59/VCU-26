@@ -18,10 +18,21 @@ void adcInit(AdcHandler *hadc)
 // Counts every lost/failed SDADC conversion. Watch it in Live Expressions - it should stay flat.
 volatile uint32_t sdadc_err_count = 0;
 
-static void adcFilter(uint16_t *dst, uint32_t raw)
+static uint16_t adcFilter(uint16_t *dst, uint32_t raw)
 {
-	uint16_t v = (uint16_t)(raw - 32780);
-	*dst = (uint16_t)((*dst * (ADC_AVG_FILTER - 1) + v) / ADC_AVG_FILTER);
+    uint16_t sample = (uint16_t)(raw - 32780u);
+
+    *dst = (uint16_t)(((uint32_t)*dst * (ADC_AVG_FILTER - 1u) + sample)
+                     / ADC_AVG_FILTER);
+    return sample;
+}
+
+static uint8_t adcOutOfRange(uint16_t sample)
+{
+    const uint32_t min = (uint32_t)(SENSOR_MIN * (1u << ADC_RESOLUTION));
+    const uint32_t max = (uint32_t)(SENSOR_MAX * (1u << ADC_RESOLUTION));
+
+    return sample < min || sample > max;
 }
 
 // One JSWSTART converts the whole injected group (every channel selected in the .ioc).
@@ -50,20 +61,25 @@ static void readGroup(AdcHandler *hadc, SDADC_HandleTypeDef *h)
 
 		// Pin -> channel mapping from EV_VCU.ioc
 		if (h == hadc->hsdadc2) {
-			if      (ch == 3) adcFilter(&hadc->tps1, raw);       // PE12 TPS1
-			else if (ch == 2) adcFilter(&hadc->tps2, raw);       // PE13 TPS2
+			if (ch == 3) hadc->tps1_sample = adcFilter(&hadc->tps1, raw);
+			if (ch == 2) hadc->tps2_sample = adcFilter(&hadc->tps2, raw);
 		} else {
-			if      (ch == 8) adcFilter(&hadc->front, raw);      // PE8  BRAKE_FRONT
-			else if (ch == 7) adcFilter(&hadc->rear, raw);       // PE9  BRAKE_REAR
-			else if (ch == 1) adcFilter(&hadc->charge_en, raw);  // PE11 AIN4 CHARGE_EN_IN
+			if (ch == 8) hadc->front_sample = adcFilter(&hadc->front, raw);
+			if (ch == 7) hadc->rear_sample  = adcFilter(&hadc->rear, raw);
+			if (ch == 1) adcFilter(&hadc->charge_en, raw);
 		}
 	}
 }
 
 void readADC(AdcHandler *hadc)
 {
-	readGroup(hadc, hadc->hsdadc2);   // TPS1, TPS2
-	readGroup(hadc, hadc->hsdadc1);   // BRAKE_FRONT, BRAKE_REAR, CHARGE_EN
+    hadc->tps1_sample  = 0;
+    hadc->tps2_sample  = 0;
+    hadc->front_sample = 0;
+    hadc->rear_sample  = 0;
+
+    readGroup(hadc, hadc->hsdadc2);
+    readGroup(hadc, hadc->hsdadc1);
 }
 
 
@@ -148,7 +164,6 @@ void readADC_test(AdcHandler *hadc) {
 void updateThrottlePosition(AdcHandler *hadc, Throttle *throttle)
 {
 	uint32_t adc_val;
-	static uint8_t tps1_oor = 0, tps2_oor = 0;
 
 	// Convert Throttle Value to Position
 	adc_val = constrain(hadc->tps1, TPS1_MIN, TPS1_MAX);
@@ -159,17 +174,8 @@ void updateThrottlePosition(AdcHandler *hadc, Throttle *throttle)
 
 	throttle->pos = (throttle->tps1 + throttle->tps2) / 2;
 
-	// Range check: must persist 5 samples at 40 Hz (>100 ms) before latching (T.4.2.5)
-	uint32_t adc_min = (uint32_t)(SENSOR_MIN * (1u << ADC_RESOLUTION));
-	uint32_t adc_max = (uint32_t)(SENSOR_MAX * (1u << ADC_RESOLUTION));
-
-	if (hadc->tps1 < adc_min || hadc->tps1 > adc_max) { if (tps1_oor < 5) tps1_oor++; }
-	else tps1_oor = 0;
-	if (hadc->tps2 < adc_min || hadc->tps2 > adc_max) { if (tps2_oor < 5) tps2_oor++; }
-	else tps2_oor = 0;
-
-	if (tps1_oor >= 5) throttle->tps1_range_error = 1;
-	if (tps2_oor >= 5) throttle->tps2_range_error = 1;
+	throttle->tps1_range_error = adcOutOfRange(hadc->tps1_sample) || adcOutOfRange(hadc->tps1);
+	throttle->tps2_range_error = adcOutOfRange(hadc->tps2_sample) || adcOutOfRange(hadc->tps2);
 }
 
 void updateBrakePressure(AdcHandler *hadc, Brake *brake)
@@ -186,17 +192,8 @@ void updateBrakePressure(AdcHandler *hadc, Brake *brake)
 
 	brake->avg = (brake->front + brake->rear) / 2;
 
-	// Range check: must persist 5 samples at 40 Hz (>100 ms) before latching (T.4.3.3)
-	uint32_t adc_min = (uint32_t)(SENSOR_MIN * (1u << ADC_RESOLUTION));
-	uint32_t adc_max = (uint32_t)(SENSOR_MAX * (1u << ADC_RESOLUTION));
-
-	if (hadc->front < adc_min || hadc->front > adc_max) { if (front_oor < 5) front_oor++; }
-	else front_oor = 0;
-	if (hadc->rear < adc_min || hadc->rear > adc_max)   { if (rear_oor < 5) rear_oor++; }
-	else rear_oor = 0;
-
-	if (front_oor >= 5) brake->front_range_error = 1;
-	if (rear_oor  >= 5) brake->rear_range_error  = 1;
+	brake->front_range_error = adcOutOfRange(hadc->front_sample) || adcOutOfRange(hadc->front);
+	brake->rear_range_error = adcOutOfRange(hadc->rear_sample) || adcOutOfRange(hadc->rear);
 }
 
 // NEED TO DELETE AND FIX FUNCTION

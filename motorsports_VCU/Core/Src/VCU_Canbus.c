@@ -227,13 +227,13 @@ void sendTorqueCommand(CAN_HandleTypeDef *hcan, Torque *torque, uint8_t apps_bra
 		command = TORQUE_MAX;
 	}
 
-	if (apps_brake_error){
+	const uint8_t inverter_enable = (carState == RTD) && !apps_brake_error;
+
+	if (!inverter_enable) {
 		command = 0;
 	}
 
-	if (carState == RTD) {
-		TxData[5] = 1; // Enable inverter
-	}
+	TxData[5] = inverter_enable;
 
 	torque->command = command;
 

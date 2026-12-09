@@ -28,7 +28,8 @@ void updateTorque(Torque *torque, Throttle *throttle, PM150_Data *motor, OrionDa
      * Calculate the driver's request independently.
      * Units are 0.1 Nm.
      */
-	uint32_t request = ((uint32_t)throttle->pos * TORQUE_MAX) / TPS_POS_MAX;
+	uint16_t pedal_request = throttle->tps1 < throttle->tps2 ? throttle->tps1 : throttle->tps2;
+	uint32_t request = ((uint32_t)pedal_request * TORQUE_MAX) / TPS_POS_MAX;
 
 	if (request > TORQUE_MAX) {
 		request = TORQUE_MAX;
@@ -267,43 +268,24 @@ uint8_t checkFault(Faults *faults) {
 	}
 }
 
-static uint8_t apps_disagree_count = 0;
-
-void checkAppsBrakePlausibilityError(AppsBrakeErrors *apps_brake_errors, Throttle *throttle, Brake *brake)
+void checkAppsBrakePlausibilityError(AppsBrakeErrors *errors,
+                                    Throttle *throttle, Brake *brake)
 {
+    errors->tpsRange = throttle->tps1_range_error || throttle->tps2_range_error;
+    errors->brakeRange = brake->front_range_error || brake->rear_range_error;
 
-	if (throttle->tps1_range_error || throttle->tps2_range_error) {
-		apps_brake_errors->tpsRange = 1;
-	}
+    int32_t difference = (int32_t)throttle->tps1 - (int32_t)throttle->tps2;
+    errors->apps = abs(difference) > 10;
 
-	if (brake->front_range_error || brake->rear_range_error) {
-		apps_brake_errors->brakeRange = 1;
-	}
+    /* Preserve the separate brake/throttle overlap latch. */
+    if (brake->avg > BRAKE_PRESSURE_APPS_THRESHOLD && throttle->pos > 25) {
+        errors->appsBrake = 1;
+    }
 
-	// CHECK APPS
-	if (abs((int32_t)throttle->tps1 - (int32_t)throttle->tps2) > 10) {              //added in32_t since abs wants signed, 10 is from t.4.2
-			if (apps_disagree_count < 5){											// 5 since run at 40hz, rules say 100ms
-				apps_disagree_count++;												//T.4.2.5
-			}
-	}
-	else{
-			apps_disagree_count = 0;
-	}
-			apps_brake_errors->apps = (apps_disagree_count >= 5);
+    if (!errors->tpsRange && !errors->apps &&
+        throttle->tps1 < 5 && throttle->tps2 < 5) {
+        errors->appsBrake = 0;
+    }
 
-	// CHECK APPS BRK
-	if (brake->avg > BRAKE_PRESSURE_APPS_THRESHOLD && throttle->pos > 25) {
-		apps_brake_errors->appsBrake = 1;
-	}
-
-	// CLEAR APPS BRAKE PLAUSIBILITY IF THROTTLE LESS THAN 5%
-	if (throttle->pos < 5){
-		apps_brake_errors->appsBrake = 0;
-	}
-
-	apps_brake_errors->appsBrakePlausibility =
-			(apps_brake_errors->tpsRange ||
-			apps_brake_errors->brakeRange ||
-			apps_brake_errors->apps ||
-			apps_brake_errors->appsBrake);
+    errors->appsBrakePlausibility = errors->tpsRange || errors->brakeRange || errors->apps || errors->appsBrake;
 }

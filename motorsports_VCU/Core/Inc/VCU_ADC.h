@@ -10,28 +10,28 @@
 
 
 // Sensor Definitions
-#define ADC_AVG_FILTER 4        /**< @brief Number of samples to average for the moving average filter. */
-#define ADC_RESOLUTION 16       /**< @brief ADC resolution in bits. */
+#define ADC_AVG_FILTER 4        	/**< @brief Number of samples to average for the moving average filter. */
+#define ADC_RESOLUTION 16       	/**< @brief ADC resolution in bits. */
 
 // -- THROTTLE CONFIG -- //
-#define TPS1_MIN 23500          /**< @brief The minimum raw ADC value for Throttle Position Sensor 1. */
-#define TPS1_MAX 45000          /**< @brief The maximum raw ADC value for Throttle Position Sensor 1. */
-#define TPS2_MIN 14000          /**< @brief The minimum raw ADC value for Throttle Position Sensor 2. */
-#define TPS2_MAX 33000          /**< @brief The maximum raw ADC value for Throttle Position Sensor 2. */
+#define TPS1_MIN 24000          	/**< @brief The minimum raw ADC value for Throttle Position Sensor 1. */
+#define TPS1_MAX 47000          	/**< @brief The maximum raw ADC value for Throttle Position Sensor 1. */
+#define TPS2_MIN 14000          	/**< @brief The minimum raw ADC value for Throttle Position Sensor 2. */
+#define TPS2_MAX 35000          	/**< @brief The maximum raw ADC value for Throttle Position Sensor 2. */
 
 // -- BRAKE CONFIG -- //
-#define BRAKE_FRONT_MIN 5900    /**< @brief The minimum raw ADC value for the front brake pressure sensor. */
-#define BRAKE_FRONT_MAX 32000   /**< @brief The maximum raw ADC value for the front brake pressure sensor. */
-#define BRAKE_REAR_MIN 6800     /**< @brief The minimum raw ADC value for the rear brake pressure sensor. */
-#define BRAKE_REAR_MAX 36000    /**< @brief The maximum raw ADC value for the rear brake pressure sensor. */
+#define BRAKE_FRONT_MIN 5900    	/**< @brief The minimum raw ADC value for the front brake pressure sensor. */
+#define BRAKE_FRONT_MAX 32000   	/**< @brief The maximum raw ADC value for the front brake pressure sensor. */
+#define BRAKE_REAR_MIN 6800     	/**< @brief The minimum raw ADC value for the rear brake pressure sensor. */
+#define BRAKE_REAR_MAX 36000    	/**< @brief The maximum raw ADC value for the rear brake pressure sensor. */
 
-#define BRAKE_PRESSURE_MIN 0    /**< @brief The minimum calibrated brake pressure value (e.g., in PSI). */
-#define BRAKE_PRESSURE_MAX 13789/**< @brief The maximum calibrated brake pressure value (e.g., in PSI). */
+#define BRAKE_PRESSURE_MIN 0    	/**< @brief The minimum calibrated brake pressure value (e.g., in PSI). */
+#define BRAKE_PRESSURE_MAX 13789	/**< @brief The maximum calibrated brake pressure value (e.g., in PSI). */
 
 
 // -- SENSOR PLAUSIBILITY -- //
-#define SENSOR_MIN  0.05         /**< @brief Minimum plausible sensor reading as a percentage (10%). */
-#define SENSOR_MAX  0.9         /**< @brief Maximum plausible sensor reading as a percentage (90%). */
+#define SENSOR_MIN  0.05         	/**< @brief Minimum plausible sensor reading as a percentage (10%). */
+#define SENSOR_MAX  0.9         	/**< @brief Maximum plausible sensor reading as a percentage (90%). */
 
 
 /** @brief Holds raw ADC values from sensors for diagnostics. */
@@ -45,6 +45,10 @@ typedef struct ADCHANDLER
   uint16_t front; /**< @brief Raw ADC value from front brake sensor. */
   uint16_t rear;  /**< @brief Raw ADC value from rear brake sensor. */
   uint16_t charge_en;	/**< @brief Raw ADC value from CHARGE_EN_IN (AIN4/PE11, 300k pull-up to 5V). ~65500 open, ~0 when pulled low. */
+  uint16_t tps1_sample;
+  uint16_t tps2_sample;
+  uint16_t front_sample;
+  uint16_t rear_sample;
 } AdcHandler;
 
 void adcInit(AdcHandler *adc);
